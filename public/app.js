@@ -100,10 +100,14 @@ async function carregar(){
   CLINT = {porId, porRotulo};
   montarMes();
 }
-function montarMes(){
-  const ini = sem(state.semana).ini, mes = ini.slice(0,7);
+function montarMes(forcado){
+  // plano mensal: mês do calendário escolhido; demais telas: mês da semana selecionada
+  const ini = sem(state.semana).ini, mes = forcado || ini.slice(0,7);
   const semanas=[]; let d=segunda(mes+'-01'); if(d.slice(0,7)!==mes) d=addDias(d,7);
   for(; d.slice(0,7)===mes; d=addDias(d,7)) semanas.push(d);
+  // no plano mensal, a semana que vira o mês (ex.: 30/11 a 04/12) também entra no mês seguinte,
+  // para dar para planejar os primeiros dias úteis dele
+  if(forcado){ const primeira=segunda(mes+'-01'); if(primeira.slice(0,7)!==mes && !semanas.includes(primeira)) semanas.unshift(primeira); }
   MES = {id:mes, label:`${MESES[Number(mes.slice(5,7))-1]}/${mes.slice(0,4)}`, semanas, prazo:addDias(semanas[0],4)};
   const nome = Object.fromEntries(TIME.map(p=>[p.id,p.nome]));
   FOTOS = {};
@@ -253,6 +257,14 @@ function viewMes(){
   if($('#congelar2')) $('#congelar2').addEventListener('click',()=>{state.confirmar=true; render(); window.scrollTo({top:0,behavior:'smooth'});});
   if($('#congSim')) $('#congSim').addEventListener('click',async()=>{state.confirmar=false; await salvar('fotoCongelar',{mes:MES.id},'Plano mensal concluído');});
   if($('#congNao')) $('#congNao').addEventListener('click',()=>{state.confirmar=false; render();});
+}
+// Plano mensal: abre no mês do calendário (ex.: 01/12 já é dezembro, mesmo a semana começando em 30/11)
+function seletorMes(){
+  const atual=HOJE.slice(0,7), sel=state.mesSel||atual;
+  const desloca=(m,n)=>{ const [a,mm]=m.split('-').map(Number); const d=new Date(Date.UTC(a,mm-1+n,1)); return d.toISOString().slice(0,7); };
+  const meses=[desloca(atual,-1), atual, desloca(atual,1)];
+  return `<div class="topo-geral"><div class="seg" role="tablist" aria-label="Mês do plano">${meses.map(m=>
+    `<button role="tab" data-mes="${m}" aria-selected="${m===sel}">${MESES[Number(m.slice(5,7))-1]}${m===atual?' (atual)':''}</button>`).join('')}</div></div>`;
 }
 function viewMesGestor(){
   const nomes=vendedores().map(p=>p.nome);
@@ -1494,7 +1506,13 @@ function render(){
   $('#pgEyebrow').textContent=cur[4]; $('#pgTitle').textContent=cur[1];
   $('#pgSub').textContent = gestor ? 'Pré-vendas e vendas na mesma esteira.' : `${ESTEIRA_NOME[p.esteira]} · só você vê e edita este plano.`;
   $('#ctxSemana').hidden = ['acessos','clint','como','conta','clientes','todos'].includes(state.tab);
+  const telaMensal = ['mes','mesgs'].includes(state.tab);
+  montarMes(telaMensal ? (state.mesSel || HOJE.slice(0,7)) : undefined);
   cur[3]();
+  if(telaMensal){
+    $('#view').insertAdjacentHTML('afterbegin', seletorMes());
+    $('#view').querySelectorAll('[data-mes]').forEach(b=>b.addEventListener('click',()=>{ state.mesSel=b.dataset.mes; state.editFoto=null; render(); }));
+  }
   if(state.tab==='geral' || state.tab==='meudash') ligarSeletorGeral();
   if(state.tab==='geral') ligarWhatsApp();
   if(gestor) $('#view').insertAdjacentHTML('afterbegin', avisoLimiteBusca());
